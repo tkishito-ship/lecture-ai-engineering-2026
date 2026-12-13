@@ -35,12 +35,29 @@ def test_citation_rule():
     assert not gate.check_answer("（第3回・PDF p.12）", searched, [], 2, pages)["expected_lecture"]
 
 
+def test_all_cited_pages_must_be_retrieved():
+    searched, pages = ["search_materials"], {(2, 51), (2, 52), (3, 54)}
+    answer = "第2回・PDF p.51, p.52 と第3回・PDF p.54 を参照。"
+    assert gate.check_answer(answer, searched, [], 2, pages)["cited_pages_retrieved"]
+    assert not gate.check_answer(answer, searched, [], 2, pages - {(2, 52)})["cited_pages_retrieved"]
+    assert not gate.check_answer(answer, searched, [], 2, pages - {(3, 54)} | {(2, 54)})["cited_pages_retrieved"]
+    assert not gate.check_answer("第2回講義資料（p.51, p.52）", searched, [], 2, pages)["cited_pages_retrieved"]
+
+
 def test_case_passes_with_citation(monkeypatch):
     monkeypatch.setattr("app.retrieval.search", lambda *args, **kwargs: [HIT])
     r = gate.run_case(agent_module.agent, CASE, fake_model("元の重みは固定します（第2回・PDF p.52）"))
     assert r["passed"]
     assert r["searches"] == 1 and r["requests"] == 2
     assert r["retrieved"] == [(2, 52)]
+
+
+def test_case_fails_for_unretrieved_cited_page(monkeypatch):
+    monkeypatch.setattr("app.retrieval.search", lambda *args, **kwargs: [HIT])
+    r = gate.run_case(agent_module.agent, CASE, fake_model("元の重みは固定します（第2回・PDF p.99）"))
+    assert not r["passed"]
+    assert r["checks"]["citation"] and r["checks"]["expected_lecture"]
+    assert not r["checks"]["cited_pages_retrieved"]
 
 
 def test_case_result_can_be_saved_as_json(monkeypatch):
